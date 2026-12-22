@@ -8,11 +8,11 @@ import './Minotaur.css';
 // A small pixel minotaur who lives in the viewport (his box) and does not
 // like it. Two ways to see him, switched from the FX menu:
 //
-// - Bird's-eye (default): the page is the floor. He walks anywhere on the
-//   screen, goes over to things on the page and kicks them, bangs on the
-//   walls of the box, chases the cursor and lunges at it.
-// - Gravity: side view. He walks along the bottom of the screen and on top
-//   of things, jumps between them, drops off edges.
+// - Gravity (default): side view. He walks along the bottom of the screen
+//   and on top of things, jumps between them, drops off edges.
+// - Bird's-eye: the page is the floor. He walks anywhere on the screen,
+//   goes over to things on the page and kicks them, bangs on the walls of
+//   the box, chases the cursor and lunges at it.
 //
 // Either way you can pick him up by the horns and drop him: he dangles,
 // falls, sits there dazed for a moment and gets back up. Hover on him too

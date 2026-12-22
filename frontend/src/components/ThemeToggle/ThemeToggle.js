@@ -5,7 +5,7 @@ import './ThemeToggle.css';
 export default function ThemeToggle() {
     const [isOpen, setIsOpen] = useState(false);
     const dropdownRef = useRef(null);
-    const { toggleTheme, isAlien, showLights, toggleLights, flashlightMode, toggleFlashlight, logoCycling, toggleLogoCycling } = useTheme();
+    const { toggleTheme, isAlien, showLights, toggleLights, flashlightMode, toggleFlashlight, logoCycling, toggleLogoCycling, minotaurGravity, toggleMinotaurGravity } = useTheme();
 
     // Close dropdown when clicking outside
     useEffect(() => {
@@ -62,6 +62,14 @@ export default function ThemeToggle() {
                         title={`Storm mode: ${logoCycling ? 'on' : 'off'}`}
                     >
                         ⚡
+                    </button>
+
+                    <button
+                        className={`effect-btn ${minotaurGravity ? 'on' : 'off'}`}
+                        onClick={toggleMinotaurGravity}
+                        title={`Minotaur gravity: ${minotaurGravity ? 'on' : 'off'}`}
+                    >
+                        🍎
                     </button>
                 </div>
             )}

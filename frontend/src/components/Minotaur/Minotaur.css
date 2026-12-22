@@ -1,0 +1,132 @@
+/* Sits above the page, below the cart button (9998) and theme toggle (9999). */
+.minotaur {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 9997;
+    width: 48px;
+    height: 48px;
+    pointer-events: auto;
+    cursor: grab;
+    touch-action: none;   /* dragging him on a phone shouldn't scroll the page */
+    will-change: transform;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.minotaur-sprite {
+    display: block;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.45));
+    pointer-events: none;
+}
+
+/* Held by the horns: swing from the top of his head. */
+.minotaur[data-mode="held"] {
+    cursor: grabbing;
+}
+
+.minotaur[data-mode="held"] .minotaur-sprite {
+    transform-origin: 50% 0;
+}
+
+/* Tantrums. */
+.minotaur[data-mode="stomp"] .minotaur-sprite {
+    animation: minotaur-stomp 0.16s steps(2) infinite;
+}
+
+.minotaur[data-mode="bonk"] .minotaur-sprite {
+    animation: minotaur-shake 0.12s steps(2) infinite;
+}
+
+/* Head down while lunging at the cursor (rotate is separate from the
+   scaleX flip on transform, so they combine). */
+.minotaur[data-mode="attack"] .minotaur-sprite {
+    rotate: 18deg;
+}
+
+@keyframes minotaur-stomp {
+    from { translate: 0 0; }
+    to { translate: 0 -4px; }
+}
+
+@keyframes minotaur-shake {
+    from { translate: -2px 0; }
+    to { translate: 2px 0; }
+}
+
+.minotaur-bubble {
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    margin-bottom: 6px;
+    padding: 2px 6px;
+    transform: translateX(-50%);
+    background: #fff;
+    color: #000;
+    border: 2px solid #000;
+    font-family: 'Courier New', monospace;
+    font-size: 14px;
+    font-weight: bold;
+    line-height: 1.2;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.1s steps(2);
+}
+
+.minotaur-bubble.is-visible {
+    opacity: 1;
+}
+
+/* Where a lunge connects with the cursor. */
+.minotaur-impact {
+    position: fixed;
+    z-index: 9997;
+    width: 28px;
+    height: 28px;
+    margin: -14px 0 0 -14px;
+    pointer-events: none;
+    background:
+        linear-gradient(#ffd84a, #ffd84a) center / 100% 4px no-repeat,
+        linear-gradient(#ffd84a, #ffd84a) center / 4px 100% no-repeat;
+    animation: minotaur-impact 0.45s steps(4) forwards;
+}
+
+@keyframes minotaur-impact {
+    from { transform: scale(0.4) rotate(0deg); opacity: 1; }
+    to { transform: scale(1.4) rotate(45deg); opacity: 0; }
+}
+
+/* Whatever he lands on hard gets knocked down a little. Uses the separate
+   translate property so it doesn't fight an element's own transform. */
+.minotaur-bump {
+    animation: minotaur-bump 0.32s ease-out;
+}
+
+@keyframes minotaur-bump {
+    0% { translate: 0 0; }
+    30% { translate: 0 4px; }
+    100% { translate: 0 0; }
+}
+
+/* Bird's-eye: a shadow on the page under him, which stays put while he hops
+   or is carried, so you can tell he's off the ground. */
+.minotaur-shadow {
+    position: absolute;
+    left: 50%;
+    bottom: -3px;
+    width: 30px;
+    height: 8px;
+    margin-left: -15px;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+}
+
+.minotaur[data-gravity="on"] .minotaur-shadow {
+    display: none;
+}

@@ -28,6 +28,7 @@ import Chat from '../Pages/Chat/Chat';
 import Press from '../Pages/Press/Press';
 import FancyBorderPreview from '../Templates/FancyBorder';
 import SplashIntro from '../SplashIntro/SplashIntro';
+import Minotaur from '../Minotaur/Minotaur';
 
 function RainOverlay() {
   const { logoCycling } = useTheme();
@@ -133,6 +134,7 @@ function App() {
             <Header />
             <SocialMediaBar />
               <AnimatedRoutes />
+            <Minotaur />
           </BrowserRouter>
           <FloatingCartButton />
         </MerchCartProvider>

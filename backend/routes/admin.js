@@ -1,10 +1,12 @@
 const express = require('express');
-const { Product, Variant } = require('../models');
+const { Product, Variant, Order } = require('../models');
 const { sizeRank } = require('../utils/sizeRank');
+const { sendShippedEmail } = require('../utils/orderEmails');
 const { requireAuth } = require('../middleware/auth');
 const router = express.Router();
 
 const CATEGORIES = ['clothing', 'music', 'accessory'];
+const ORDER_STATUSES = ['paid', 'shipped', 'cancelled'];
 
 // All admin routes require a valid JWT.
 router.use(requireAuth);
@@ -240,6 +242,66 @@ router.delete('/variants/:id', async (req, res) => {
         res.json({ success: true, message: 'Variant deleted' });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Failed to delete variant', error: error.message });
+    }
+});
+
+// --- Orders, newest first. Test orders are left out unless ?includeTest=1 ---
+router.get('/orders', async (req, res) => {
+    const includeTest = req.query.includeTest === '1' || req.query.includeTest === 'true';
+    try {
+        const orders = await Order.findAll({
+            where: includeTest ? {} : { is_test: false },
+            order: [['placed_at', 'DESC'], ['id', 'DESC']]
+        });
+        res.json(orders);
+    } catch (error) {
+        res.status(500).json({ success: false, message: 'Failed to fetch orders', error: error.message });
+    }
+});
+
+// --- Update an order (partial: status, carrier, tracking_number, is_test) ---
+// Moving to 'shipped' stamps shipped_at; pass notify: true to also email the
+// customer that it shipped.
+router.put('/orders/:id', async (req, res) => {
+    const { id } = req.params;
+    const { status, carrier, tracking_number, is_test, notify } = req.body;
+
+    try {
+        const order = await Order.findByPk(id);
+        if (!order) {
+            return res.status(404).json({ success: false, message: 'Order not found' });
+        }
+
+        if (status !== undefined && !ORDER_STATUSES.includes(status)) {
+            return res.status(400).json({ success: false, message: `Status must be one of: ${ORDER_STATUSES.join(', ')}` });
+        }
+
+        if (carrier !== undefined) order.carrier = carrier || null;
+        if (tracking_number !== undefined) order.tracking_number = (tracking_number || '').trim() || null;
+        if (is_test !== undefined) order.is_test = !!is_test;
+        if (status !== undefined && status !== order.status) {
+            order.status = status;
+            order.shipped_at = status === 'shipped' ? new Date() : null;
+        }
+
+        await order.save();
+
+        if (notify && order.status === 'shipped') {
+            if (!order.customer_email) {
+                return res.status(400).json({ success: false, message: 'Saved, but this order has no customer email to notify', order });
+            }
+            try {
+                await sendShippedEmail(order);
+                order.shipped_email_sent_at = new Date();
+                await order.save();
+            } catch (e) {
+                return res.status(502).json({ success: false, message: `Saved, but the shipped email failed: ${e.message}`, order });
+            }
+        }
+
+        res.json(order);
+    } catch (error) {
+        res.status(500).json({ success: false, message: 'Failed to update order', error: error.message });
     }
 });
 

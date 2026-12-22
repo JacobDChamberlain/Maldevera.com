@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Login from '../../Login/Login';
 import AdminProduct from './AdminProduct';
+import AdminOrders from './AdminOrders';
 import './ManageStore.css';
 
 const backendBaseURL = process.env.REACT_APP_BACKEND_URL;
@@ -14,6 +15,7 @@ export default function ManageStore() {
     const [error, setError] = useState(null);
     const [draft, setDraft] = useState(EMPTY_DRAFT);
     const [adding, setAdding] = useState(false);
+    const [tab, setTab] = useState('products');
 
     // Wraps fetch with the auth header and centralised 401 handling.
     const authFetch = useCallback(async (path, options = {}) => {
@@ -102,6 +104,23 @@ export default function ManageStore() {
                 <button className="btn btn-warning" onClick={handleLogout}>Logout</button>
             </div>
 
+            <ul className="nav nav-tabs mb-4">
+                {[['products', 'Products'], ['orders', 'Orders']].map(([key, label]) => (
+                    <li className="nav-item" key={key}>
+                        <button
+                            className={`nav-link ${tab === key ? 'active' : ''}`}
+                            onClick={() => setTab(key)}
+                        >
+                            {label}
+                        </button>
+                    </li>
+                ))}
+            </ul>
+
+            {tab === 'orders' ? (
+                <AdminOrders authFetch={authFetch} />
+            ) : (
+            <>
             {error && <div className="alert alert-danger">{error}</div>}
 
             <div className="card mb-4">
@@ -166,6 +185,8 @@ export default function ManageStore() {
                         categories={CATEGORIES}
                     />
                 ))
+            )}
+            </>
             )}
         </div>
     );

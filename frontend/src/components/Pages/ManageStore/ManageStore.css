@@ -19,3 +19,8 @@
     );
     border-radius: 3px;
 }
+
+/* Test orders (the band's own purchases) stay visible but read as secondary. */
+.admin-order-test {
+    opacity: 0.6;
+}

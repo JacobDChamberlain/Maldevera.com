@@ -12,6 +12,8 @@ export function ThemeProvider({ children }) {
     const [showLights, setShowLights] = useLocalStorage("maldevera-lights", false);
     const [flashlightMode, setFlashlightMode] = useState(false);
     const [logoCycling, setLogoCycling] = useLocalStorage("maldevera-logo-cycling", false);
+    // Off = bird's-eye view of the minotaur; on = side view where he falls.
+    const [minotaurGravity, setMinotaurGravity] = useLocalStorage("maldevera-minotaur-gravity", false);
 
     useEffect(() => {
         document.documentElement.setAttribute('data-theme', theme);
@@ -190,6 +192,10 @@ export function ThemeProvider({ children }) {
         setLogoCycling(prev => !prev);
     };
 
+    const toggleMinotaurGravity = () => {
+        setMinotaurGravity(prev => !prev);
+    };
+
     const value = {
         theme,
         setTheme,
@@ -201,7 +207,9 @@ export function ThemeProvider({ children }) {
         flashlightMode,
         toggleFlashlight,
         logoCycling,
-        toggleLogoCycling
+        toggleLogoCycling,
+        minotaurGravity,
+        toggleMinotaurGravity
     };
 
     return (

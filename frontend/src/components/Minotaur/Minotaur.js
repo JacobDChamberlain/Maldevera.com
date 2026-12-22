@@ -28,8 +28,13 @@ const GRAVITY = 2200;           // px/s²
 const WALK_SPEED = 70;          // px/s
 const RUN_SPEED = 180;
 const DASH_SPEED = 900;
-const HOVER_ATTACK_MS = 1100;
-const ATTACK_COOLDOWN_MS = 2500;
+const CHASE_SPEED = 250;
+const HOVER_ATTACK_MS = 600;
+const ATTACK_COOLDOWN_MS = 1200;
+const AGGRO_RADIUS = 220;       // px: a cursor this close sets him off
+const CALM_AFTER_CHASE_MS = 1500;
+const CHASE_MS = [5000, 10000];
+const CALM_MODES = ['idle', 'walk', 'sit', 'visit', 'stomp', 'chain'];
 const CLICK_MAX_MOVE = 6;       // px of pointer travel before a press counts as a drag
 const CLICK_MAX_MS = 250;
 const MAX_THROW = 900;          // px/s
@@ -182,6 +187,7 @@ export default function Minotaur() {
             wasDropped: false,
             floorSince: 0,      // gravity: when he last landed on the bottom of the screen
             restlessAfter: 0,
+            calmUntil: 0,       // no aggro until then, so a chase can end
         };
         const grab = { active: false, id: null, startX: 0, startY: 0, startAt: 0, moved: false, x: 0, y: 0, vx: 0, lastAt: 0 };
         const mouse = { x: -1, y: -1, at: 0 };
@@ -201,6 +207,21 @@ export default function Minotaur() {
             bubble.textContent = text;
             bubble.classList.add('is-visible');
             s.bubbleUntil = performance.now() + ms;
+        };
+
+        // A cursor that comes near him gets chased, whatever he was doing.
+        const maybeAggro = (now) => {
+            if (!mouseActive(now) || !CALM_MODES.includes(s.mode) || now < s.calmUntil) return;
+            if (Math.hypot(mouse.x - centerX(), mouse.y - centerY()) < AGGRO_RADIUS) {
+                s.mode = 'chase';
+                s.modeUntil = now + rand(...CHASE_MS);
+                if (Math.random() < 0.5) say('!', 600);
+            }
+        };
+
+        const endChase = (now) => {
+            s.calmUntil = now + CALM_AFTER_CHASE_MS;
+            idle(now, 800);
         };
 
         const idle = (now, ms) => {
@@ -300,7 +321,7 @@ export default function Minotaur() {
                 ['sit', 10],
                 ['bonk', onFloor ? 10 : 0],
                 ['stomp', 7],
-                ['chase', mouseActive(now) ? 18 : 0],
+                ['chase', mouseActive(now) ? 40 : 0],
             ]);
 
             if (choice === 'jump' && jumpToPerch(!onFloor)) return;
@@ -316,7 +337,7 @@ export default function Minotaur() {
                 s.modeUntil = now + 1200;
             } else if (choice === 'chase') {
                 s.mode = 'chase';
-                s.modeUntil = now + rand(3000, 6000);
+                s.modeUntil = now + rand(...CHASE_MS);
             } else {
                 const [lo, hi] = surfaceBounds();
                 // Sometimes walk right off the edge of whatever he's on.
@@ -374,6 +395,7 @@ export default function Minotaur() {
             }
 
             if (s.surface) {
+                maybeAggro(now);
                 switch (s.mode) {
                     case 'walk': {
                         const dx = s.tx - centerX();
@@ -390,13 +412,14 @@ export default function Minotaur() {
                         }
                         break;
                     case 'chase': {
-                        if (!mouseActive(now) || now > s.modeUntil) { idle(now, 800); break; }
+                        if (!mouseActive(now) || now > s.modeUntil) { endChase(now); break; }
                         const dx = mouse.x - centerX();
                         const above = centerY() - mouse.y;
-                        if (Math.abs(dx) < 90 && above > 20 && above < 260 && now - s.lastAttack > ATTACK_COOLDOWN_MS) {
+                        if (Math.abs(dx) < 150 && above > -40 && above < vh() * 0.5
+                            && now - s.lastAttack > ATTACK_COOLDOWN_MS) {
                             attackGravity(now);
                         } else if (Math.abs(dx) > 8) {
-                            walkAlong(dt, RUN_SPEED, Math.sign(dx));
+                            walkAlong(dt, CHASE_SPEED, Math.sign(dx));
                         }
                         break;
                     }
@@ -502,7 +525,7 @@ export default function Minotaur() {
                 ['sit', 10],
                 ['bonk', 10],
                 ['stomp', 7],
-                ['chase', mouseActive(now) ? 18 : 0],
+                ['chase', mouseActive(now) ? 40 : 0],
             ]);
 
             if (choice === 'visit') {
@@ -534,7 +557,7 @@ export default function Minotaur() {
                 s.modeUntil = now + 1200;
             } else if (choice === 'chase') {
                 s.mode = 'chase';
-                s.modeUntil = now + rand(3000, 6000);
+                s.modeUntil = now + rand(...CHASE_MS);
             } else {
                 // Mostly short strolls, sometimes across the screen.
                 const reach = Math.random() < 0.3 ? 900 : 260;
@@ -564,6 +587,7 @@ export default function Minotaur() {
             }
 
             checkAttackHit();
+            if (s.z === 0) maybeAggro(now);
 
             switch (s.mode) {
                 case 'walk':
@@ -585,12 +609,12 @@ export default function Minotaur() {
                     }
                     break;
                 case 'chase': {
-                    if (!mouseActive(now) || now > s.modeUntil) { idle(now, 800); break; }
+                    if (!mouseActive(now) || now > s.modeUntil) { endChase(now); break; }
                     const dist = Math.hypot(mouse.x - centerX(), mouse.y - centerY());
-                    if (dist < 80 && now - s.lastAttack > ATTACK_COOLDOWN_MS) attackTop(now);
+                    if (dist < 140 && now - s.lastAttack > ATTACK_COOLDOWN_MS) attackTop(now);
                     else if (dist > 20) {
                         setTarget(mouse.x - W / 2, mouse.y - H / 2);
-                        moveToward(dt, RUN_SPEED);
+                        moveToward(dt, CHASE_SPEED);
                     }
                     break;
                 }

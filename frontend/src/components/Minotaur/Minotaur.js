@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
 import { getFrames, SPRITE_PX } from './minotaurSprite';
 import './Minotaur.css';
@@ -6,7 +7,9 @@ import './Minotaur.css';
 // A small pixel minotaur who lives in the viewport (his box) and does not
 // like it. He walks along the bottom of the screen and on top of things on
 // the page, jumps between them, drops off edges, bangs on the walls, chases
-// the cursor, and lunges at it if you hover on him too long.
+// the cursor, and lunges at it if you hover on him too long. You can pick
+// him up by the horns and drop him anywhere; he dangles, falls, sits there
+// dazed for a moment and gets back up.
 //
 // Everything runs in one requestAnimationFrame loop that writes straight to
 // the DOM, so React never re-renders per frame.
@@ -19,6 +22,9 @@ const WALK_SPEED = 70;     // px/s
 const RUN_SPEED = 180;
 const HOVER_ATTACK_MS = 1100;
 const ATTACK_COOLDOWN_MS = 2500;
+const CLICK_MAX_MOVE = 6;      // px of pointer travel before a press counts as a drag
+const CLICK_MAX_MS = 250;
+const MAX_THROW = 900;         // px/s
 
 const HIDDEN_ROUTES = ['/manage'];
 
@@ -130,7 +136,11 @@ export default function Minotaur() {
             hoverStart: 0,
             lastAttack: 0,
             bubbleUntil: 0,
+            swing: 0,           // dangle angle in degrees while held
+            swingVel: 0,
+            wasDropped: false,
         };
+        const grab = { active: false, id: null, startX: 0, startY: 0, startAt: 0, moved: false, x: 0, y: 0, vx: 0, lastAt: 0 };
         const mouse = { x: -1, y: -1, at: 0 };
         let perches = [];
         let lastPerchScan = 0;
@@ -258,6 +268,23 @@ export default function Minotaur() {
                 perchesDirty.current = false;
             }
 
+            if (grab.active) {
+                // Hanging by the horns from the pointer, swinging like a pendulum.
+                s.x = grab.x - W / 2;
+                s.y = grab.y - 4;
+                const target = Math.max(-60, Math.min(60, -grab.vx * 0.06));
+                s.swingVel += ((target - s.swing) * 90 - s.swingVel * 9) * dt;
+                s.swing += s.swingVel * dt;
+                grab.vx *= Math.pow(0.02, dt);  // pointer stopped: settle back down
+                const flailing = Math.abs(s.swingVel) > 40;
+                setFrame(flailing ? (Math.floor(now / 90) % 2 ? 'walkA' : 'walkB') : 'walkB');
+                root.dataset.mode = 'held';
+                root.style.transform = `translate3d(${s.x}px, ${s.y}px, 0)`;
+                img.style.transform = `rotate(${s.swing}deg) scaleX(${s.dir})`;
+                raf = requestAnimationFrame(tick);
+                return;
+            }
+
             // Stay glued to whatever he's standing on as the page scrolls.
             if (s.surface === FLOOR) {
                 s.y = floorY();
@@ -310,8 +337,15 @@ export default function Minotaur() {
                     }
                     case 'fall':
                     case 'jump':
-                        // Just landed.
-                        idle(now, rand(300, 1200));
+                        // Just landed. If he was dropped, he lies there a moment.
+                        if (s.wasDropped) {
+                            s.wasDropped = false;
+                            s.mode = 'dazed';
+                            s.modeUntil = now + rand(900, 1500);
+                            if (Math.random() < 0.5) say('#@!', 900);
+                        } else {
+                            idle(now, rand(300, 1200));
+                        }
                         break;
                     default:
                         // idle, sit, bonk, stomp: wait out the timer.
@@ -377,6 +411,7 @@ export default function Minotaur() {
                 const fps = s.mode === 'walk' ? 8 : 14;
                 frame = ['walkA', 'idle', 'walkB', 'idle'][Math.floor(now / 1000 * fps) % 4];
             } else if (s.mode === 'sit') frame = blinking ? 'sitBlink' : 'sit';
+            else if (s.mode === 'dazed') frame = 'sitBlink';
             else if (s.mode === 'bonk') frame = Math.floor(now / 120) % 2 ? 'walkA' : 'idle';
             else frame = blinking ? 'blink' : 'idle';
             setFrame(frame);
@@ -384,6 +419,8 @@ export default function Minotaur() {
             root.dataset.mode = s.surface ? s.mode : (s.attacking ? 'attack' : 'air');
             root.style.transform = `translate3d(${s.x}px, ${s.y}px, 0)`;
             img.style.transform = `scaleX(${s.dir})`;
+            s.swing = 0;
+            s.swingVel = 0;
 
             raf = requestAnimationFrame(tick);
         };
@@ -393,8 +430,8 @@ export default function Minotaur() {
         const markDirty = () => { perchesDirty.current = true; };
         const onEnter = () => { s.hoverStart = performance.now(); };
         const onLeave = () => { s.hoverStart = 0; };
-        const onClick = () => {
-            // Placeholder until he can talk: a startled hop.
+        const hop = () => {
+            // Placeholder until clicking him opens the chat: a startled hop.
             if (!s.surface) return;
             s.surface = null;
             s.vx = 0;
@@ -403,13 +440,69 @@ export default function Minotaur() {
             say('?!');
         };
 
+        const onPointerDown = (e) => {
+            if (e.button !== undefined && e.button !== 0) return;
+            e.preventDefault();
+            root.setPointerCapture(e.pointerId);
+            const now = performance.now();
+            Object.assign(grab, {
+                id: e.pointerId, startX: e.clientX, startY: e.clientY, startAt: now,
+                moved: false, x: e.clientX, y: e.clientY, vx: 0, lastAt: now,
+            });
+        };
+        const onPointerMove = (e) => {
+            if (grab.id !== e.pointerId) return;
+            const now = performance.now();
+            if (!grab.active && Math.hypot(e.clientX - grab.startX, e.clientY - grab.startY) > CLICK_MAX_MOVE) {
+                grab.active = true;
+                grab.moved = true;
+                s.hoverStart = 0;
+                s.attacking = false;
+                s.surface = null;
+                s.mode = 'held';
+                bubble.classList.remove('is-visible');
+                s.bubbleUntil = 0;
+            }
+            if (grab.active) {
+                const dtMs = Math.max(now - grab.lastAt, 1);
+                const instVx = (e.clientX - grab.x) / dtMs * 1000;
+                grab.vx = grab.vx * 0.6 + instVx * 0.4;
+                if (Math.abs(instVx) > 30) s.dir = instVx > 0 ? 1 : -1;
+            }
+            grab.x = e.clientX;
+            grab.y = e.clientY;
+            grab.lastAt = now;
+        };
+        const onPointerUp = (e) => {
+            if (grab.id !== e.pointerId) return;
+            const wasActive = grab.active;
+            const quick = performance.now() - grab.startAt < CLICK_MAX_MS;
+            grab.active = false;
+            grab.id = null;
+            if (root.hasPointerCapture(e.pointerId)) root.releasePointerCapture(e.pointerId);
+            if (wasActive) {
+                // Let go: he keeps a bit of the throw and falls.
+                s.surface = null;
+                s.mode = 'fall';
+                s.vx = Math.max(-MAX_THROW, Math.min(MAX_THROW, grab.vx * 0.5));
+                s.vy = 0;
+                s.wasDropped = true;
+                last = performance.now();
+            } else if (quick && !grab.moved && e.type === 'pointerup') {
+                hop();
+            }
+        };
+
         window.addEventListener('pointermove', onMove, { passive: true });
         document.documentElement.addEventListener('pointerleave', onLeaveWindow);
         window.addEventListener('scroll', markDirty, { passive: true });
         window.addEventListener('resize', markDirty);
         root.addEventListener('pointerenter', onEnter);
         root.addEventListener('pointerleave', onLeave);
-        root.addEventListener('click', onClick);
+        root.addEventListener('pointerdown', onPointerDown);
+        root.addEventListener('pointermove', onPointerMove);
+        root.addEventListener('pointerup', onPointerUp);
+        root.addEventListener('pointercancel', onPointerUp);
         raf = requestAnimationFrame(tick);
 
         return () => {
@@ -420,16 +513,22 @@ export default function Minotaur() {
             window.removeEventListener('resize', markDirty);
             root.removeEventListener('pointerenter', onEnter);
             root.removeEventListener('pointerleave', onLeave);
-            root.removeEventListener('click', onClick);
+            root.removeEventListener('pointerdown', onPointerDown);
+            root.removeEventListener('pointermove', onPointerMove);
+            root.removeEventListener('pointerup', onPointerUp);
+            root.removeEventListener('pointercancel', onPointerUp);
         };
     }, [hidden]);
 
     if (hidden) return null;
 
-    return (
+    // Portaled to <body> so page and theme styles (e.g. the lovecraftian
+    // theme's `.App > *` position rule) can't knock him out of position: fixed.
+    return createPortal(
         <div className="minotaur" ref={rootRef} aria-hidden="true">
             <div className="minotaur-bubble" ref={bubbleRef} />
             <img className="minotaur-sprite" ref={imgRef} alt="" width={W} height={H} draggable="false" />
-        </div>
+        </div>,
+        document.body,
     );
 }

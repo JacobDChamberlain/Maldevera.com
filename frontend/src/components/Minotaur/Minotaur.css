@@ -7,7 +7,8 @@
     width: 48px;
     height: 48px;
     pointer-events: auto;
-    cursor: pointer;
+    cursor: grab;
+    touch-action: none;   /* dragging him on a phone shouldn't scroll the page */
     will-change: transform;
     user-select: none;
     -webkit-tap-highlight-color: transparent;
@@ -21,6 +22,15 @@
     image-rendering: crisp-edges;
     filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.45));
     pointer-events: none;
+}
+
+/* Held by the horns: swing from the top of his head. */
+.minotaur[data-mode="held"] {
+    cursor: grabbing;
+}
+
+.minotaur[data-mode="held"] .minotaur-sprite {
+    transform-origin: 50% 0;
 }
 
 /* Tantrums. */
